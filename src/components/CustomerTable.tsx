@@ -1,6 +1,6 @@
 import { Eye, Pencil, Trash2, UserPlus, Users } from 'lucide-react';
 import type { Customer } from '../types';
-import { formatAgeCategoryLabel, formatDateTime } from '../utils/excelExport';
+import { formatDateTime } from '../utils/excelExport';
 
 interface CustomerTableProps {
   customers: Customer[];
@@ -52,7 +52,7 @@ export function CustomerTable({
         </h3>
         <p className="mt-1 text-sm text-slate-500 max-w-md mx-auto">
           {hasActiveFilter
-            ? 'No customer records matched your current search or age category filter.'
+            ? 'No customer records matched your current search query.'
             : 'Start building the MM Mart customer database by registering your first customer.'}
         </p>
         <div className="mt-5 flex items-center justify-center gap-3">
@@ -62,7 +62,7 @@ export function CustomerTable({
               onClick={onClearFilter}
               className="h-10 px-4 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
-              Clear Search & Filters
+              Clear Search
             </button>
           ) : (
             <button
@@ -95,12 +95,6 @@ export function CustomerTable({
               <th scope="col" className="py-3 px-3 whitespace-nowrap">
                 Contact Number
               </th>
-              <th scope="col" className="py-3 px-3">
-                Complete Address
-              </th>
-              <th scope="col" className="py-3 px-3 whitespace-nowrap">
-                Age Category
-              </th>
               <th scope="col" className="py-3 px-3 whitespace-nowrap">
                 Registered On
               </th>
@@ -110,147 +104,135 @@ export function CustomerTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-sm">
-            {customers.map((customer) => (
-              <tr
-                key={customer.id}
-                className="hover:bg-slate-50/80 transition-colors"
-              >
-                <td className="py-3.5 pl-5 pr-3 font-mono text-xs font-medium text-slate-500 tabular-nums whitespace-nowrap">
-                  {customer.customerCode}
-                </td>
-                <td className="py-3.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => onView(customer)}
-                    className="text-left hover:text-green-900 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-900 rounded"
-                  >
-                    {customer.fullName}
-                  </button>
-                </td>
-                <td className="py-3.5 px-3 font-mono text-xs text-slate-800 tabular-nums whitespace-nowrap">
-                  {customer.contactNumber}
-                </td>
-                <td className="py-3.5 px-3 text-slate-600 max-w-xs truncate" title={customer.address}>
-                  {customer.address}
-                </td>
-                <td className="py-3.5 px-3 whitespace-nowrap">
-                  <span
-                    className={`text-xs font-semibold ${
-                      customer.ageCategory === 'above_18'
-                        ? 'text-green-900'
-                        : 'text-amber-700'
-                    }`}
-                  >
-                    {formatAgeCategoryLabel(customer.ageCategory)}
-                  </span>
-                </td>
-                <td className="py-3.5 px-3 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                  {formatDateTime(customer.createdAt)}
-                </td>
-                <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
-                  <div className="inline-flex items-center justify-end gap-1">
+            {customers.map((customer) => {
+              const displayLabel = customer.fullName || customer.contactNumber;
+              return (
+                <tr
+                  key={customer.id}
+                  className="hover:bg-slate-50/80 transition-colors"
+                >
+                  <td className="py-3.5 pl-5 pr-3 font-mono text-xs font-medium text-slate-500 tabular-nums whitespace-nowrap">
+                    {customer.customerCode}
+                  </td>
+                  <td className="py-3.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => onView(customer)}
-                      title="View customer details"
-                      aria-label={`View details for ${customer.fullName}`}
-                      className="h-9 w-9 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-900"
+                      className="text-left hover:text-green-900 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-900 rounded"
                     >
-                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      {customer.fullName ? (
+                        customer.fullName
+                      ) : (
+                        <span className="font-normal text-slate-400 italic">Unnamed Customer</span>
+                      )}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onEdit(customer)}
-                      title="Edit customer"
-                      aria-label={`Edit ${customer.fullName}`}
-                      className="h-9 w-9 rounded-lg text-slate-600 hover:bg-green-50 hover:text-green-900 inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-900"
-                    >
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(customer)}
-                      title="Delete customer"
-                      aria-label={`Delete ${customer.fullName}`}
-                      className="h-9 w-9 rounded-lg text-slate-600 hover:bg-red-50 hover:text-red-700 inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="py-3.5 px-3 font-mono text-xs font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                    {customer.contactNumber}
+                  </td>
+                  <td className="py-3.5 px-3 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                    {formatDateTime(customer.createdAt)}
+                  </td>
+                  <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onView(customer)}
+                        title="View customer details"
+                        aria-label={`View details for ${displayLabel}`}
+                        className="h-9 w-9 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-900"
+                      >
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEdit(customer)}
+                        title="Edit customer"
+                        aria-label={`Edit ${displayLabel}`}
+                        className="h-9 w-9 rounded-lg text-slate-600 hover:bg-green-50 hover:text-green-900 inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-900"
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(customer)}
+                        title="Delete customer"
+                        aria-label={`Delete ${displayLabel}`}
+                        className="h-9 w-9 rounded-lg text-slate-600 hover:bg-red-50 hover:text-red-700 inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       {/* Mobile Card List */}
       <div className="md:hidden divide-y divide-slate-200">
-        {customers.map((customer) => (
-          <div key={customer.id} className="p-4 space-y-2.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <button
-                  type="button"
-                  onClick={() => onView(customer)}
-                  className="text-base font-semibold text-slate-900 hover:text-green-900 text-left truncate block w-full"
-                >
-                  {customer.fullName}
-                </button>
-                <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
-                  <span className="font-mono tabular-nums">{customer.customerCode}</span>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={`font-semibold ${
-                      customer.ageCategory === 'above_18'
-                        ? 'text-green-900'
-                        : 'text-amber-700'
-                    }`}
+        {customers.map((customer) => {
+          const displayLabel = customer.fullName || customer.contactNumber;
+          return (
+            <div key={customer.id} className="p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onView(customer)}
+                    className="text-base font-semibold text-slate-900 hover:text-green-900 text-left truncate block w-full"
                   >
-                    {formatAgeCategoryLabel(customer.ageCategory)}
-                  </span>
+                    {customer.fullName ? (
+                      customer.fullName
+                    ) : (
+                      <span className="font-normal text-slate-400 italic">Unnamed Customer</span>
+                    )}
+                  </button>
+                  <div className="mt-0.5 text-xs text-slate-500">
+                    <span className="font-mono tabular-nums">{customer.customerCode}</span>
+                  </div>
+                </div>
+                <span className="font-mono text-xs font-medium text-slate-800 tabular-nums shrink-0">
+                  {customer.contactNumber}
+                </span>
+              </div>
+
+              <div className="pt-1 flex items-center justify-between gap-3">
+                <span className="font-mono text-xs text-slate-500 tabular-nums">
+                  {formatDateTime(customer.createdAt)}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onView(customer)}
+                    aria-label={`View details for ${displayLabel}`}
+                    className="h-10 w-10 rounded-lg text-slate-600 hover:bg-slate-100 inline-flex items-center justify-center"
+                  >
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(customer)}
+                    aria-label={`Edit ${displayLabel}`}
+                    className="h-10 w-10 rounded-lg text-slate-600 hover:bg-green-50 hover:text-green-900 inline-flex items-center justify-center"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(customer)}
+                    aria-label={`Delete ${displayLabel}`}
+                    className="h-10 w-10 rounded-lg text-slate-600 hover:bg-red-50 hover:text-red-700 inline-flex items-center justify-center"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
-              <span className="font-mono text-xs font-medium text-slate-800 tabular-nums shrink-0">
-                {customer.contactNumber}
-              </span>
             </div>
-
-            <p className="text-sm text-slate-600 line-clamp-2">{customer.address}</p>
-
-            <div className="pt-1 flex items-center justify-between gap-3">
-              <span className="font-mono text-xs text-slate-500 tabular-nums">
-                {formatDateTime(customer.createdAt)}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => onView(customer)}
-                  aria-label={`View details for ${customer.fullName}`}
-                  className="h-10 w-10 rounded-lg text-slate-600 hover:bg-slate-100 inline-flex items-center justify-center"
-                >
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onEdit(customer)}
-                  aria-label={`Edit ${customer.fullName}`}
-                  className="h-10 w-10 rounded-lg text-slate-600 hover:bg-green-50 hover:text-green-900 inline-flex items-center justify-center"
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDelete(customer)}
-                  aria-label={`Delete ${customer.fullName}`}
-                  className="h-10 w-10 rounded-lg text-slate-600 hover:bg-red-50 hover:text-red-700 inline-flex items-center justify-center"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

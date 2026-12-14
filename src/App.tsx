@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  CalendarCheck,
   CheckCircle2,
   Clock,
   FileSpreadsheet,
@@ -24,7 +25,6 @@ import {
 import { CustomerTable } from './components/CustomerTable';
 import type {
   AdminProfile,
-  AgeCategory,
   AuthStatusResponse,
   Customer,
   CustomerFormPayload,
@@ -41,7 +41,6 @@ import {
 } from './utils/api';
 import {
   exportCustomersToExcel,
-  formatAgeCategoryLabel,
   formatDateTime,
   type ExportScope,
 } from './utils/excelExport';
@@ -50,9 +49,9 @@ type NavSection = 'overview' | 'customers' | 'register';
 
 const EMPTY_STATS: CustomerStats = {
   total: 0,
-  above18: 0,
-  below18: 0,
+  addedToday: 0,
   recent7Days: 0,
+  withName: 0,
 };
 
 export default function App() {
@@ -70,7 +69,6 @@ export default function App() {
   const [dataError, setDataError] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [ageFilter, setAgeFilter] = useState<'all' | AgeCategory>('all');
 
   // Modals
   const [formModalMode, setFormModalMode] = useState<'create' | 'edit' | null>(null);
@@ -154,7 +152,6 @@ export default function App() {
     setAllCustomers([]);
     setStats(EMPTY_STATS);
     setSearchTerm('');
-    setAgeFilter('all');
     try {
       const latestStatus = await fetchAuthStatus();
       setAuthStatus(latestStatus);
@@ -168,11 +165,9 @@ export default function App() {
     const query = searchTerm.trim().toLowerCase();
     const queryDigits = searchTerm.replace(/\D/g, '');
 
+    if (!query) return allCustomers;
+
     return allCustomers.filter((customer) => {
-      if (ageFilter !== 'all' && customer.ageCategory !== ageFilter) {
-        return false;
-      }
-      if (!query) return true;
       const matchesName = customer.fullName.toLowerCase().includes(query);
       const matchesPhone =
         customer.contactNumber.toLowerCase().includes(query) ||
@@ -180,7 +175,7 @@ export default function App() {
       const matchesCode = customer.customerCode.toLowerCase().includes(query);
       return matchesName || matchesPhone || matchesCode;
     });
-  }, [allCustomers, searchTerm, ageFilter]);
+  }, [allCustomers, searchTerm]);
 
   const recentCustomers = useMemo(() => allCustomers.slice(0, 5), [allCustomers]);
 
@@ -194,7 +189,7 @@ export default function App() {
     [allCustomers]
   );
 
-  const hasActiveFilter = searchTerm.trim().length > 0 || ageFilter !== 'all';
+  const hasActiveFilter = searchTerm.trim().length > 0;
 
   async function handleCreateCustomer(payload: CustomerFormPayload) {
     if (!authToken) return;
@@ -202,7 +197,8 @@ export default function App() {
     setAllCustomers((prev) => [result.customer, ...prev]);
     setStats(result.stats);
     setFormModalMode(null);
-    showToast(`Registered ${result.customer.fullName} (${result.customer.customerCode}).`);
+    const label = result.customer.fullName || result.customer.contactNumber;
+    showToast(`Registered ${label} (${result.customer.customerCode}).`);
   }
 
   async function handleUpdateCustomer(payload: CustomerFormPayload) {
@@ -217,7 +213,8 @@ export default function App() {
     if (detailCustomer?.id === result.customer.id) {
       setDetailCustomer(result.customer);
     }
-    showToast(`Updated details for ${result.customer.fullName}.`);
+    const label = result.customer.fullName || result.customer.contactNumber;
+    showToast(`Updated details for ${label}.`);
   }
 
   async function handleConfirmDelete() {
@@ -230,7 +227,8 @@ export default function App() {
       if (detailCustomer?.id === deleteTarget.id) {
         setDetailCustomer(null);
       }
-      showToast(`Deleted record for ${deleteTarget.fullName}.`);
+      const label = deleteTarget.fullName || deleteTarget.contactNumber;
+      showToast(`Deleted record for ${label}.`);
       setDeleteTarget(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to delete customer record.');
@@ -240,16 +238,7 @@ export default function App() {
   }
 
   async function handleExport(scope: ExportScope) {
-    let targetCustomers: Customer[] = [];
-    if (scope === 'all') {
-      targetCustomers = allCustomers;
-    } else if (scope === 'above_18') {
-      targetCustomers = allCustomers.filter((c) => c.ageCategory === 'above_18');
-    } else if (scope === 'below_18') {
-      targetCustomers = allCustomers.filter((c) => c.ageCategory === 'below_18');
-    } else {
-      targetCustomers = filteredCustomers;
-    }
+    const targetCustomers = scope === 'all' ? allCustomers : filteredCustomers;
 
     if (targetCustomers.length === 0) {
       showToast('No customer records match this export selection.');
@@ -286,11 +275,6 @@ export default function App() {
       />
     );
   }
-
-  const above18Percent =
-    stats.total > 0 ? Math.round((stats.above18 / stats.total) * 100) : 0;
-  const below18Percent =
-    stats.total > 0 ? Math.round((stats.below18 / stats.total) * 100) : 0;
 
   const navItems: Array<{ id: NavSection; label: string; icon: typeof LayoutDashboard }> = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -512,34 +496,13 @@ export default function App() {
 
                   <div className="rounded-xl border border-slate-200 bg-white p-5">
                     <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                      <span>Above 18 Years</span>
-                      <UserCheck className="h-4 w-4 text-green-900" aria-hidden="true" />
+                      <span>Added Today</span>
+                      <CalendarCheck className="h-4 w-4 text-green-900" aria-hidden="true" />
                     </div>
-                    <div className="mt-2 flex items-baseline gap-2.5">
-                      <span className="text-3xl font-bold text-slate-900 font-mono tabular-nums">
-                        {stats.above18}
-                      </span>
-                      <span className="text-xs font-semibold text-green-900 font-mono tabular-nums">
-                        {above18Percent}%
-                      </span>
+                    <div className="mt-2 text-3xl font-bold text-slate-900 font-mono tabular-nums">
+                      {stats.addedToday}
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">Adult customer segment</p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                      <span>Below 18 Years</span>
-                      <Users className="h-4 w-4 text-amber-700" aria-hidden="true" />
-                    </div>
-                    <div className="mt-2 flex items-baseline gap-2.5">
-                      <span className="text-3xl font-bold text-slate-900 font-mono tabular-nums">
-                        {stats.below18}
-                      </span>
-                      <span className="text-xs font-semibold text-amber-700 font-mono tabular-nums">
-                        {below18Percent}%
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">Minor customer segment</p>
+                    <p className="mt-1 text-xs text-slate-500">New registrations today</p>
                   </div>
 
                   <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -552,6 +515,19 @@ export default function App() {
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
                       New customer registrations this week
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                      <span>Named Customers</span>
+                      <UserCheck className="h-4 w-4 text-green-900" aria-hidden="true" />
+                    </div>
+                    <div className="mt-2 text-3xl font-bold text-slate-900 font-mono tabular-nums">
+                      {stats.withName}
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Records with customer name saved
                     </p>
                   </div>
                 </div>
@@ -613,7 +589,11 @@ export default function App() {
                             onClick={() => setDetailCustomer(customer)}
                             className="font-semibold text-sm text-slate-900 hover:text-green-900 truncate text-left"
                           >
-                            {customer.fullName}
+                            {customer.fullName || (
+                              <span className="font-normal text-slate-400 italic">
+                                Unnamed Customer
+                              </span>
+                            )}
                           </button>
                           <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
                             ·
@@ -624,17 +604,8 @@ export default function App() {
                         </div>
 
                         <div className="flex items-center gap-3 text-xs shrink-0">
-                          <span
-                            className={`font-semibold ${
-                              customer.ageCategory === 'above_18'
-                                ? 'text-green-900'
-                                : 'text-amber-700'
-                            }`}
-                          >
-                            {formatAgeCategoryLabel(customer.ageCategory)}
-                          </span>
-                          <span className="text-slate-300" aria-hidden="true">
-                            ·
+                          <span className="font-mono text-slate-600 tabular-nums sm:hidden">
+                            {customer.contactNumber}
                           </span>
                           <span className="font-mono text-slate-500 tabular-nums">
                             {formatDateTime(customer.createdAt)}
@@ -646,7 +617,7 @@ export default function App() {
                 )}
               </section>
 
-              {/* Search, Filter & Full Customer Table */}
+              {/* Search & Full Customer Table */}
               <section aria-label="Customer records management" className="space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                   <div className="relative flex-1 max-w-md">
@@ -665,33 +636,6 @@ export default function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <div
-                      className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200"
-                      role="group"
-                      aria-label="Filter by age category"
-                    >
-                      {(
-                        [
-                          { id: 'all', label: `All (${stats.total})` },
-                          { id: 'above_18', label: `Above 18 (${stats.above18})` },
-                          { id: 'below_18', label: `Below 18 (${stats.below18})` },
-                        ] as const
-                      ).map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setAgeFilter(tab.id)}
-                          className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                            ageFilter === tab.id
-                              ? 'bg-green-900 text-white'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
                     <button
                       type="button"
                       onClick={() => setExportModalOpen(true)}
@@ -717,10 +661,7 @@ export default function App() {
                     setEditingCustomer(null);
                     setFormModalMode('create');
                   }}
-                  onClearFilter={() => {
-                    setSearchTerm('');
-                    setAgeFilter('all');
-                  }}
+                  onClearFilter={() => setSearchTerm('')}
                 />
               </section>
             </>
@@ -745,33 +686,6 @@ export default function App() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <div
-                    className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200"
-                    role="group"
-                    aria-label="Filter by age category"
-                  >
-                    {(
-                      [
-                        { id: 'all', label: `All (${stats.total})` },
-                        { id: 'above_18', label: `Above 18 (${stats.above18})` },
-                        { id: 'below_18', label: `Below 18 (${stats.below18})` },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setAgeFilter(tab.id)}
-                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                          ageFilter === tab.id
-                            ? 'bg-green-900 text-white'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
                   <button
                     type="button"
                     onClick={() => setExportModalOpen(true)}
@@ -790,13 +704,10 @@ export default function App() {
                 {hasActiveFilter && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchTerm('');
-                      setAgeFilter('all');
-                    }}
+                    onClick={() => setSearchTerm('')}
                     className="font-semibold text-green-900 hover:underline"
                   >
-                    Reset Filters
+                    Clear Search
                   </button>
                 )}
               </div>
@@ -815,10 +726,7 @@ export default function App() {
                   setEditingCustomer(null);
                   setFormModalMode('create');
                 }}
-                onClearFilter={() => {
-                  setSearchTerm('');
-                  setAgeFilter('all');
-                }}
+                onClearFilter={() => setSearchTerm('')}
               />
             </section>
           )}
@@ -870,10 +778,14 @@ export default function App() {
                             onClick={() => setDetailCustomer(c)}
                             className="text-sm font-semibold text-slate-900 hover:text-green-900 truncate block text-left"
                           >
-                            {c.fullName}
+                            {c.fullName || (
+                              <span className="font-normal text-slate-400 italic">
+                                Unnamed Customer
+                              </span>
+                            )}
                           </button>
                           <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
-                            {c.contactNumber} · {formatAgeCategoryLabel(c.ageCategory)}
+                            {c.contactNumber}
                           </div>
                         </div>
                         <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
@@ -926,8 +838,6 @@ export default function App() {
         isOpen={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         totalCount={allCustomers.length}
-        above18Count={stats.above18}
-        below18Count={stats.below18}
         filteredCount={filteredCustomers.length}
         hasActiveFilter={hasActiveFilter}
         onExport={handleExport}

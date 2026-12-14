@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import type { AgeCategory, Customer, CustomerStats } from './src/types.ts';
+import type { Customer, CustomerStats } from './src/types.ts';
 
 const PORT = 3000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -38,18 +38,39 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS customers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     customer_code TEXT NOT NULL UNIQUE,
-    full_name TEXT NOT NULL,
+    full_name TEXT NOT NULL DEFAULT '',
     contact_number TEXT NOT NULL,
     normalized_phone TEXT NOT NULL UNIQUE,
-    address TEXT NOT NULL,
-    age_category TEXT NOT NULL CHECK (age_category IN ('above_18', 'below_18')),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
-  CREATE INDEX IF NOT EXISTS idx_customers_age ON customers(age_category);
   CREATE INDEX IF NOT EXISTS idx_customers_created ON customers(created_at DESC);
 `);
+
+// Migrate legacy customers table if it still enforces NOT NULL on address or age_category
+const customerCols = db.prepare('PRAGMA table_info(customers)').all() as Array<{ name: string }>;
+if (customerCols.some((col) => col.name === 'age_category' || col.name === 'address')) {
+  db.exec(`
+    BEGIN TRANSACTION;
+    CREATE TABLE customers_migrated (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_code TEXT NOT NULL UNIQUE,
+      full_name TEXT NOT NULL DEFAULT '',
+      contact_number TEXT NOT NULL,
+      normalized_phone TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT INTO customers_migrated (id, customer_code, full_name, contact_number, normalized_phone, created_at, updated_at)
+    SELECT id, customer_code, COALESCE(full_name, ''), contact_number, normalized_phone, created_at, updated_at
+    FROM customers;
+    DROP TABLE customers;
+    ALTER TABLE customers_migrated RENAME TO customers;
+    CREATE INDEX IF NOT EXISTS idx_customers_created ON customers(created_at DESC);
+    COMMIT;
+  `);
+}
 
 const SESSION_SECRET = process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
   ? process.env.SESSION_SECRET
@@ -191,8 +212,6 @@ interface ValidationResult {
     fullName: string;
     contactNumber: string;
     normalizedPhone: string;
-    address: string;
-    ageCategory: AgeCategory;
   };
 }
 
@@ -208,11 +227,9 @@ function validateCustomerInput(body: unknown): ValidationResult | ValidationFail
   const record = body as Record<string, unknown>;
   const fullName = typeof record.fullName === 'string' ? record.fullName.trim().replace(/\s+/g, ' ') : '';
   const contactNumber = typeof record.contactNumber === 'string' ? record.contactNumber.trim() : '';
-  const address = typeof record.address === 'string' ? record.address.trim().replace(/\s+/g, ' ') : '';
-  const ageCategory = record.ageCategory;
 
-  if (fullName.length < 2 || fullName.length > 120) {
-    return { ok: false, error: 'Customer full name must be between 2 and 120 characters.' };
+  if (fullName.length > 120) {
+    return { ok: false, error: 'Customer name cannot exceed 120 characters.' };
   }
   if (contactNumber.length < 7 || contactNumber.length > 25 || !/^[+\d\s()-]+$/.test(contactNumber)) {
     return { ok: false, error: 'Please enter a valid contact number (digits, +, spaces, hyphens, or parentheses).' };
@@ -221,12 +238,6 @@ function validateCustomerInput(body: unknown): ValidationResult | ValidationFail
   if (normalized.length < 7 || normalized.length > 15) {
     return { ok: false, error: 'Contact number must contain between 7 and 15 digits.' };
   }
-  if (address.length < 5 || address.length > 400) {
-    return { ok: false, error: 'Complete address must be between 5 and 400 characters.' };
-  }
-  if (ageCategory !== 'above_18' && ageCategory !== 'below_18') {
-    return { ok: false, error: 'Age category must be either Above 18 Years or Below 18 Years.' };
-  }
 
   return {
     ok: true,
@@ -234,8 +245,6 @@ function validateCustomerInput(body: unknown): ValidationResult | ValidationFail
       fullName,
       contactNumber,
       normalizedPhone: normalized,
-      address,
-      ageCategory,
     },
   };
 }
@@ -246,8 +255,6 @@ interface CustomerDbRow {
   full_name: string;
   contact_number: string;
   normalized_phone: string;
-  address: string;
-  age_category: AgeCategory;
   created_at: string;
   updated_at: string;
 }
@@ -259,8 +266,6 @@ function mapCustomerRow(row: CustomerDbRow): Customer {
     fullName: row.full_name,
     contactNumber: row.contact_number,
     normalizedPhone: row.normalized_phone,
-    address: row.address,
-    ageCategory: row.age_category,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -271,18 +276,18 @@ function getCustomerStats(): CustomerStats {
     .prepare(`
       SELECT
         COUNT(*) AS total,
-        COALESCE(SUM(CASE WHEN age_category = 'above_18' THEN 1 ELSE 0 END), 0) AS above_18,
-        COALESCE(SUM(CASE WHEN age_category = 'below_18' THEN 1 ELSE 0 END), 0) AS below_18,
-        COALESCE(SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END), 0) AS recent_7_days
+        COALESCE(SUM(CASE WHEN date(created_at) = date('now') THEN 1 ELSE 0 END), 0) AS added_today,
+        COALESCE(SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END), 0) AS recent_7_days,
+        COALESCE(SUM(CASE WHEN TRIM(full_name) != '' THEN 1 ELSE 0 END), 0) AS with_name
       FROM customers
     `)
-    .get() as { total: number; above_18: number; below_18: number; recent_7_days: number };
+    .get() as { total: number; added_today: number; recent_7_days: number; with_name: number };
 
   return {
     total: Number(counts.total ?? 0),
-    above18: Number(counts.above_18 ?? 0),
-    below18: Number(counts.below_18 ?? 0),
+    addedToday: Number(counts.added_today ?? 0),
     recent7Days: Number(counts.recent_7_days ?? 0),
+    withName: Number(counts.with_name ?? 0),
   };
 }
 
@@ -446,15 +451,9 @@ async function startServer() {
   // Protected Customer Database Routes
   app.get('/api/customers', requireAdmin, (req, res) => {
     const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
-    const ageCategory = typeof req.query.ageCategory === 'string' ? req.query.ageCategory : 'all';
 
     const whereClauses: string[] = [];
     const params: Array<string> = [];
-
-    if (ageCategory === 'above_18' || ageCategory === 'below_18') {
-      whereClauses.push('age_category = ?');
-      params.push(ageCategory);
-    }
 
     if (rawSearch.length > 0) {
       const escaped = `%${escapeLikePattern(rawSearch)}%`;
@@ -462,18 +461,20 @@ async function startServer() {
       if (digitsOnly.length > 0) {
         const escapedDigits = `%${escapeLikePattern(digitsOnly)}%`;
         whereClauses.push(
-          "(LOWER(full_name) LIKE LOWER(?) ESCAPE '\\' OR contact_number LIKE ? ESCAPE '\\' OR normalized_phone LIKE ? ESCAPE '\\')"
+          "(LOWER(full_name) LIKE LOWER(?) ESCAPE '\\' OR contact_number LIKE ? ESCAPE '\\' OR normalized_phone LIKE ? ESCAPE '\\' OR LOWER(customer_code) LIKE LOWER(?) ESCAPE '\\')"
         );
-        params.push(escaped, escaped, escapedDigits);
+        params.push(escaped, escaped, escapedDigits, escaped);
       } else {
-        whereClauses.push("LOWER(full_name) LIKE LOWER(?) ESCAPE '\\'");
-        params.push(escaped);
+        whereClauses.push(
+          "(LOWER(full_name) LIKE LOWER(?) ESCAPE '\\' OR LOWER(customer_code) LIKE LOWER(?) ESCAPE '\\')"
+        );
+        params.push(escaped, escaped);
       }
     }
 
     const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
     const sql = `
-      SELECT id, customer_code, full_name, contact_number, normalized_phone, address, age_category, created_at, updated_at
+      SELECT id, customer_code, full_name, contact_number, normalized_phone, created_at, updated_at
       FROM customers
       ${whereSql}
       ORDER BY datetime(created_at) DESC, id DESC
@@ -494,7 +495,7 @@ async function startServer() {
     }
     const row = db
       .prepare(
-        'SELECT id, customer_code, full_name, contact_number, normalized_phone, address, age_category, created_at, updated_at FROM customers WHERE id = ?'
+        'SELECT id, customer_code, full_name, contact_number, normalized_phone, created_at, updated_at FROM customers WHERE id = ?'
       )
       .get(id) as unknown as CustomerDbRow | undefined;
 
@@ -512,15 +513,16 @@ async function startServer() {
       return;
     }
 
-    const { fullName, contactNumber, normalizedPhone, address, ageCategory } = validation.data;
+    const { fullName, contactNumber, normalizedPhone } = validation.data;
 
     const duplicate = db
       .prepare('SELECT id, full_name FROM customers WHERE normalized_phone = ?')
       .get(normalizedPhone) as { id: number; full_name: string } | undefined;
 
     if (duplicate) {
+      const label = duplicate.full_name ? duplicate.full_name : 'another customer';
       res.status(409).json({
-        error: `Duplicate mobile number: ${contactNumber} is already registered to ${duplicate.full_name}.`,
+        error: `Duplicate mobile number: ${contactNumber} is already registered to ${label}.`,
       });
       return;
     }
@@ -528,10 +530,10 @@ async function startServer() {
     const tempCode = `MM-TMP-${crypto.randomBytes(6).toString('hex')}`;
     const result = db
       .prepare(`
-        INSERT INTO customers (customer_code, full_name, contact_number, normalized_phone, address, age_category)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO customers (customer_code, full_name, contact_number, normalized_phone)
+        VALUES (?, ?, ?, ?)
       `)
-      .run(tempCode, fullName, contactNumber, normalizedPhone, address, ageCategory);
+      .run(tempCode, fullName, contactNumber, normalizedPhone);
 
     const insertedId = Number(result.lastInsertRowid);
     const customerCode = `MM-${String(1000 + insertedId)}`;
@@ -539,7 +541,7 @@ async function startServer() {
 
     const created = db
       .prepare(
-        'SELECT id, customer_code, full_name, contact_number, normalized_phone, address, age_category, created_at, updated_at FROM customers WHERE id = ?'
+        'SELECT id, customer_code, full_name, contact_number, normalized_phone, created_at, updated_at FROM customers WHERE id = ?'
       )
       .get(insertedId) as unknown as CustomerDbRow;
 
@@ -568,15 +570,16 @@ async function startServer() {
       return;
     }
 
-    const { fullName, contactNumber, normalizedPhone, address, ageCategory } = validation.data;
+    const { fullName, contactNumber, normalizedPhone } = validation.data;
 
     const duplicate = db
       .prepare('SELECT id, full_name FROM customers WHERE normalized_phone = ? AND id != ?')
       .get(normalizedPhone, id) as { id: number; full_name: string } | undefined;
 
     if (duplicate) {
+      const label = duplicate.full_name ? duplicate.full_name : 'another customer';
       res.status(409).json({
-        error: `Duplicate mobile number: ${contactNumber} is already registered to ${duplicate.full_name}.`,
+        error: `Duplicate mobile number: ${contactNumber} is already registered to ${label}.`,
       });
       return;
     }
@@ -586,15 +589,13 @@ async function startServer() {
       SET full_name = ?,
           contact_number = ?,
           normalized_phone = ?,
-          address = ?,
-          age_category = ?,
           updated_at = datetime('now')
       WHERE id = ?
-    `).run(fullName, contactNumber, normalizedPhone, address, ageCategory, id);
+    `).run(fullName, contactNumber, normalizedPhone, id);
 
     const updated = db
       .prepare(
-        'SELECT id, customer_code, full_name, contact_number, normalized_phone, address, age_category, created_at, updated_at FROM customers WHERE id = ?'
+        'SELECT id, customer_code, full_name, contact_number, normalized_phone, created_at, updated_at FROM customers WHERE id = ?'
       )
       .get(id) as unknown as CustomerDbRow;
 

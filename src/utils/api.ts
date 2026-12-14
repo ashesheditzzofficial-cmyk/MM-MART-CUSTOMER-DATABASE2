@@ -1,6 +1,5 @@
 import type {
   AdminProfile,
-  AgeCategory,
   AuthStatusResponse,
   AuthSuccessResponse,
   Customer,
@@ -146,7 +145,7 @@ export async function logoutAdmin(token: string): Promise<{ ok: boolean }> {
 
 export async function fetchCustomers(
   token: string,
-  params: { search?: string; ageCategory?: 'all' | AgeCategory } = {}
+  params: { search?: string } = {}
 ): Promise<{ customers: Customer[]; stats: CustomerStats }> {
   if ((await detectBackendMode()) === 'static') {
     return localFetchCustomers(token, params);
@@ -154,9 +153,6 @@ export async function fetchCustomers(
   const query = new URLSearchParams();
   if (params.search && params.search.trim().length > 0) {
     query.set('search', params.search.trim());
-  }
-  if (params.ageCategory && params.ageCategory !== 'all') {
-    query.set('ageCategory', params.ageCategory);
   }
   const qs = query.toString();
   return requestJson<{ customers: Customer[]; stats: CustomerStats }>(

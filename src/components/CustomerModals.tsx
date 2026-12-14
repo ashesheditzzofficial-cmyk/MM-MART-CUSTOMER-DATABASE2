@@ -4,7 +4,6 @@ import {
   Calendar,
   Download,
   FileSpreadsheet,
-  MapPin,
   Pencil,
   Phone,
   Trash2,
@@ -12,11 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Customer, CustomerFormPayload } from '../types';
-import {
-  formatAgeCategoryLabel,
-  formatDateTime,
-  type ExportScope,
-} from '../utils/excelExport';
+import { formatDateTime, type ExportScope } from '../utils/excelExport';
 import { CustomerForm } from './CustomerForm';
 
 interface ModalBackdropProps {
@@ -145,9 +140,13 @@ export function CustomerDetailModal({
               <User className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-lg font-bold text-slate-900 truncate">{customer.fullName}</h3>
-              <p className="text-sm font-medium text-green-900">
-                {formatAgeCategoryLabel(customer.ageCategory)}
+              <h3 className="text-lg font-bold text-slate-900 truncate">
+                {customer.fullName || (
+                  <span className="font-medium text-slate-500">Unnamed Customer</span>
+                )}
+              </h3>
+              <p className="text-xs font-medium text-slate-500">
+                Registered MM Mart customer
               </p>
             </div>
           </div>
@@ -164,14 +163,6 @@ export function CustomerDetailModal({
               <dd className="mt-0.5 font-mono font-medium text-slate-900 tabular-nums">
                 {customer.contactNumber}
               </dd>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <MapPin className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
-            <div>
-              <dt className="text-xs font-medium text-slate-500">Complete Address</dt>
-              <dd className="mt-0.5 text-slate-800 leading-relaxed">{customer.address}</dd>
             </div>
           </div>
 
@@ -254,8 +245,13 @@ export function DeleteConfirmModal({
           <div className="text-sm text-red-900">
             <p className="font-semibold">This action permanently removes the customer record.</p>
             <p className="mt-1 text-red-800">
-              You are about to delete <span className="font-semibold">{customer.fullName}</span> (
-              <span className="font-mono tabular-nums">{customer.contactNumber}</span>).
+              You are about to delete{' '}
+              {customer.fullName ? (
+                <span className="font-semibold">{customer.fullName}</span>
+              ) : (
+                'this unnamed customer'
+              )}{' '}
+              (<span className="font-mono tabular-nums">{customer.contactNumber}</span>).
             </p>
           </div>
         </div>
@@ -288,8 +284,6 @@ interface ExportExcelModalProps {
   isOpen: boolean;
   onClose: () => void;
   totalCount: number;
-  above18Count: number;
-  below18Count: number;
   filteredCount: number;
   hasActiveFilter: boolean;
   onExport: (scope: ExportScope) => void;
@@ -299,8 +293,6 @@ export function ExportExcelModal({
   isOpen,
   onClose,
   totalCount,
-  above18Count,
-  below18Count,
   filteredCount,
   hasActiveFilter,
   onExport,
@@ -317,31 +309,15 @@ export function ExportExcelModal({
     {
       scope: 'all',
       title: 'All Registered Customers',
-      description: 'Complete MM Mart customer database including all age groups',
+      description: 'Complete MM Mart customer database',
       count: totalCount,
       disabled: totalCount === 0,
     },
     {
-      scope: 'above_18',
-      title: 'Above 18 Years Customers Only',
-      description: 'Only adult customers categorized as Above 18 Years',
-      count: above18Count,
-      disabled: above18Count === 0,
-    },
-    {
-      scope: 'below_18',
-      title: 'Below 18 Years Customers Only',
-      description: 'Only minor customers categorized as Below 18 Years',
-      count: below18Count,
-      disabled: below18Count === 0,
-    },
-    {
       scope: 'filtered',
-      title: hasActiveFilter
-        ? 'Current Search & Filtered Results'
-        : 'Current Table View',
+      title: hasActiveFilter ? 'Current Search Results' : 'Current Table View',
       description: hasActiveFilter
-        ? 'Exports only the records matching your active search or filter'
+        ? 'Exports only the records matching your active search query'
         : 'Exports the currently displayed table rows',
       count: filteredCount,
       disabled: filteredCount === 0,
@@ -386,7 +362,7 @@ export function ExportExcelModal({
         ))}
 
         <p className="pt-2 text-xs text-slate-500">
-          Includes Customer ID, Full Name, Contact Number, Complete Address, Age Category, and Registration Date.
+          Includes Customer ID, Customer Name, Contact Number, and Registration Date.
         </p>
       </div>
     </ModalBackdrop>

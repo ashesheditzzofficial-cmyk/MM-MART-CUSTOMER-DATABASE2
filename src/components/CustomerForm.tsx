@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, UserCheck, UserPlus, Users } from 'lucide-react';
-import type { AgeCategory, Customer, CustomerFormPayload } from '../types';
+import { UserPlus } from 'lucide-react';
+import type { Customer, CustomerFormPayload } from '../types';
 
 interface CustomerFormProps {
   mode: 'create' | 'edit';
@@ -25,18 +25,12 @@ export function CustomerForm({
 }: CustomerFormProps) {
   const [fullName, setFullName] = useState(initialCustomer?.fullName ?? '');
   const [contactNumber, setContactNumber] = useState(initialCustomer?.contactNumber ?? '');
-  const [address, setAddress] = useState(initialCustomer?.address ?? '');
-  const [ageCategory, setAgeCategory] = useState<AgeCategory | ''>(
-    initialCustomer?.ageCategory ?? ''
-  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     setFullName(initialCustomer?.fullName ?? '');
     setContactNumber(initialCustomer?.contactNumber ?? '');
-    setAddress(initialCustomer?.address ?? '');
-    setAgeCategory(initialCustomer?.ageCategory ?? '');
     setError(null);
   }, [initialCustomer, mode]);
 
@@ -56,15 +50,14 @@ export function CustomerForm({
 
     const trimmedName = fullName.trim().replace(/\s+/g, ' ');
     const trimmedPhone = contactNumber.trim();
-    const trimmedAddress = address.trim().replace(/\s+/g, ' ');
 
-    if (trimmedName.length < 2 || trimmedName.length > 120) {
-      setError('Customer Full Name is required (between 2 and 120 characters).');
+    if (trimmedName.length > 120) {
+      setError('Customer Full Name cannot exceed 120 characters.');
       return;
     }
 
-    if (!/^[+\d\s()-]+$/.test(trimmedPhone)) {
-      setError('Contact Number can only contain digits, spaces, +, hyphens, or parentheses.');
+    if (!trimmedPhone || !/^[+\d\s()-]+$/.test(trimmedPhone)) {
+      setError('Contact Number is required and can only contain digits, spaces, +, hyphens, or parentheses.');
       return;
     }
 
@@ -76,18 +69,10 @@ export function CustomerForm({
 
     if (liveDuplicate) {
       setError(
-        `Duplicate mobile number: ${trimmedPhone} is already registered to ${liveDuplicate.fullName}.`
+        `Duplicate mobile number: ${trimmedPhone} is already registered${
+          liveDuplicate.fullName ? ` to ${liveDuplicate.fullName}` : ''
+        }.`
       );
-      return;
-    }
-
-    if (trimmedAddress.length < 5 || trimmedAddress.length > 400) {
-      setError('Complete Address is required (between 5 and 400 characters).');
-      return;
-    }
-
-    if (ageCategory !== 'above_18' && ageCategory !== 'below_18') {
-      setError('Please select an Age Category (Above 18 Years or Below 18 Years).');
       return;
     }
 
@@ -96,14 +81,10 @@ export function CustomerForm({
       await onSubmit({
         fullName: trimmedName,
         contactNumber: trimmedPhone,
-        address: trimmedAddress,
-        ageCategory,
       });
       if (mode === 'create') {
         setFullName('');
         setContactNumber('');
-        setAddress('');
-        setAgeCategory('');
       }
     } catch (err) {
       setError(
@@ -130,16 +111,16 @@ export function CustomerForm({
           htmlFor="customer-full-name"
           className="block text-sm font-semibold text-slate-800 mb-1.5"
         >
-          Customer Full Name <span className="text-red-600">*</span>
+          Customer Full Name{' '}
+          <span className="text-xs font-normal text-slate-400">(Optional)</span>
         </label>
         <input
           id="customer-full-name"
           type="text"
-          required
           maxLength={120}
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          placeholder="e.g., Priya Sharma"
+          placeholder="e.g., Priya Sharma (optional)"
           className="w-full h-11 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-green-900 focus:outline-none focus:ring-2 focus:ring-green-900/20"
         />
       </div>
@@ -167,108 +148,14 @@ export function CustomerForm({
         />
         {liveDuplicate ? (
           <p className="mt-1.5 text-xs font-medium text-red-700">
-            Already registered to {liveDuplicate.fullName}. Duplicate mobile numbers are not permitted.
+            Already registered{liveDuplicate.fullName ? ` to ${liveDuplicate.fullName}` : ''}. Duplicate mobile numbers are not permitted.
           </p>
         ) : (
           <p className="mt-1.5 text-xs text-slate-500">
-            Must be unique (7–15 digits). Prevents duplicate customer entries.
+            Required and must be unique (7–15 digits). Prevents duplicate customer entries.
           </p>
         )}
       </div>
-
-      <div>
-        <label
-          htmlFor="customer-address"
-          className="block text-sm font-semibold text-slate-800 mb-1.5"
-        >
-          Complete Address <span className="text-red-600">*</span>
-        </label>
-        <textarea
-          id="customer-address"
-          required
-          rows={3}
-          maxLength={400}
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          placeholder="House / Flat No., Street, Landmark, City, PIN Code"
-          className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-green-900 focus:outline-none focus:ring-2 focus:ring-green-900/20 resize-y"
-        />
-      </div>
-
-      <fieldset>
-        <legend className="block text-sm font-semibold text-slate-800 mb-2">
-          Age Category <span className="text-red-600">*</span>
-        </legend>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Age Category">
-          <label
-            className={`relative flex items-start gap-3 rounded-xl border p-4 cursor-pointer transition-colors ${
-              ageCategory === 'above_18'
-                ? 'border-green-900 bg-green-50/70'
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
-            }`}
-          >
-            <input
-              type="radio"
-              name="ageCategory"
-              value="above_18"
-              checked={ageCategory === 'above_18'}
-              onChange={() => setAgeCategory('above_18')}
-              className="sr-only"
-            />
-            <span
-              aria-hidden="true"
-              className={`mt-0.5 h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                ageCategory === 'above_18'
-                  ? 'border-green-900 bg-green-900 text-white'
-                  : 'border-slate-300 bg-white'
-              }`}
-            >
-              {ageCategory === 'above_18' && <Check className="h-3 w-3" strokeWidth={3} />}
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                <UserCheck className="h-4 w-4 text-green-900 shrink-0" aria-hidden="true" />
-                <span>Above 18 Years</span>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-600">Adult customer (18+ years)</p>
-            </div>
-          </label>
-
-          <label
-            className={`relative flex items-start gap-3 rounded-xl border p-4 cursor-pointer transition-colors ${
-              ageCategory === 'below_18'
-                ? 'border-green-900 bg-green-50/70'
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
-            }`}
-          >
-            <input
-              type="radio"
-              name="ageCategory"
-              value="below_18"
-              checked={ageCategory === 'below_18'}
-              onChange={() => setAgeCategory('below_18')}
-              className="sr-only"
-            />
-            <span
-              aria-hidden="true"
-              className={`mt-0.5 h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                ageCategory === 'below_18'
-                  ? 'border-green-900 bg-green-900 text-white'
-                  : 'border-slate-300 bg-white'
-              }`}
-            >
-              {ageCategory === 'below_18' && <Check className="h-3 w-3" strokeWidth={3} />}
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                <Users className="h-4 w-4 text-green-900 shrink-0" aria-hidden="true" />
-                <span>Below 18 Years</span>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-600">Minor customer (under 18)</p>
-            </div>
-          </label>
-        </div>
-      </fieldset>
 
       <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 pt-2 border-t border-slate-100">
         {onCancel && (

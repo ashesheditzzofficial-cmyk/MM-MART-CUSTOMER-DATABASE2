@@ -1,6 +1,5 @@
 import type {
   AdminProfile,
-  AgeCategory,
   AuthStatusResponse,
   AuthSuccessResponse,
   Customer,
@@ -28,8 +27,6 @@ interface StoredCustomerRecord {
   fullName: string;
   contactNumber: string;
   normalizedPhone: string;
-  address: string;
-  ageCategory: AgeCategory;
   createdAt: string;
   updatedAt: string;
 }
@@ -109,25 +106,31 @@ function normalizePhone(raw: string): string {
 }
 
 function computeStats(customers: Customer[]): CustomerStats {
+  const now = new Date();
+  const todayStr = now.toISOString().slice(0, 10);
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  let above18 = 0;
-  let below18 = 0;
+  let addedToday = 0;
   let recent7Days = 0;
+  let withName = 0;
 
   for (const c of customers) {
-    if (c.ageCategory === 'above_18') above18 += 1;
-    else below18 += 1;
+    if (c.fullName.trim().length > 0) withName += 1;
     const createdMs = Date.parse(c.createdAt);
-    if (!Number.isNaN(createdMs) && createdMs >= sevenDaysAgo) {
-      recent7Days += 1;
+    if (!Number.isNaN(createdMs)) {
+      if (new Date(createdMs).toISOString().slice(0, 10) === todayStr) {
+        addedToday += 1;
+      }
+      if (createdMs >= sevenDaysAgo) {
+        recent7Days += 1;
+      }
     }
   }
 
   return {
     total: customers.length,
-    above18,
-    below18,
+    addedToday,
     recent7Days,
+    withName,
   };
 }
 
@@ -135,16 +138,12 @@ function validatePayload(payload: CustomerFormPayload): {
   fullName: string;
   contactNumber: string;
   normalizedPhone: string;
-  address: string;
-  ageCategory: AgeCategory;
 } {
   const fullName = payload.fullName.trim().replace(/\s+/g, ' ');
   const contactNumber = payload.contactNumber.trim();
-  const address = payload.address.trim().replace(/\s+/g, ' ');
-  const ageCategory = payload.ageCategory;
 
-  if (fullName.length < 2 || fullName.length > 120) {
-    throw new Error('Customer full name must be between 2 and 120 characters.');
+  if (fullName.length > 120) {
+    throw new Error('Customer name cannot exceed 120 characters.');
   }
   if (contactNumber.length < 7 || contactNumber.length > 25 || !/^[+\d\s()-]+$/.test(contactNumber)) {
     throw new Error('Please enter a valid contact number.');
@@ -153,19 +152,11 @@ function validatePayload(payload: CustomerFormPayload): {
   if (normalized.length < 7 || normalized.length > 15) {
     throw new Error('Contact number must contain between 7 and 15 digits.');
   }
-  if (address.length < 5 || address.length > 400) {
-    throw new Error('Complete address must be between 5 and 400 characters.');
-  }
-  if (ageCategory !== 'above_18' && ageCategory !== 'below_18') {
-    throw new Error('Age category must be either Above 18 Years or Below 18 Years.');
-  }
 
   return {
     fullName,
     contactNumber,
     normalizedPhone: normalized,
-    address,
-    ageCategory,
   };
 }
 
@@ -175,7 +166,15 @@ function getAllCustomersFromDb(db: IDBDatabase): Promise<Customer[]> {
     const store = tx.objectStore(STORE_CUSTOMERS);
     const req = store.getAll();
     req.onsuccess = () => {
-      const items = (req.result as StoredCustomerRecord[]).slice();
+      const items = (req.result as StoredCustomerRecord[]).map((r) => ({
+        id: r.id,
+        customerCode: r.customerCode,
+        fullName: r.fullName ?? '',
+        contactNumber: r.contactNumber,
+        normalizedPhone: r.normalizedPhone,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      }));
       items.sort((a, b) => b.id - a.id);
       resolve(items);
     };
@@ -272,7 +271,7 @@ function requireLocalSession(token: string): void {
 
 export async function localFetchCustomers(
   token: string,
-  params: { search?: string; ageCategory?: 'all' | AgeCategory } = {}
+  params: { search?: string } = {}
 ): Promise<{ customers: Customer[]; stats: CustomerStats }> {
   requireLocalSession(token);
   const db = await openDatabase();
@@ -281,10 +280,8 @@ export async function localFetchCustomers(
 
   const search = (params.search ?? '').trim().toLowerCase();
   const searchDigits = normalizePhone(search);
-  const age = params.ageCategory ?? 'all';
 
   const filtered = all.filter((c) => {
-    if (age !== 'all' && c.ageCategory !== age) return false;
     if (!search) return true;
     const matchName = c.fullName.toLowerCase().includes(search);
     const matchPhone =
@@ -308,8 +305,9 @@ export async function localCreateCustomer(
 
   const dup = all.find((c) => c.normalizedPhone === clean.normalizedPhone);
   if (dup) {
+    const label = dup.fullName || 'another customer';
     throw new Error(
-      `Duplicate mobile number: ${clean.contactNumber} is already registered to ${dup.fullName}.`
+      `Duplicate mobile number: ${clean.contactNumber} is already registered to ${label}.`
     );
   }
 
@@ -322,8 +320,6 @@ export async function localCreateCustomer(
       fullName: clean.fullName,
       contactNumber: clean.contactNumber,
       normalizedPhone: clean.normalizedPhone,
-      address: clean.address,
-      ageCategory: clean.ageCategory,
       createdAt: now,
       updatedAt: now,
     });
@@ -337,8 +333,6 @@ export async function localCreateCustomer(
     fullName: clean.fullName,
     contactNumber: clean.contactNumber,
     normalizedPhone: clean.normalizedPhone,
-    address: clean.address,
-    ageCategory: clean.ageCategory,
     createdAt: now,
     updatedAt: now,
   };
@@ -373,8 +367,9 @@ export async function localUpdateCustomer(
     (c) => c.normalizedPhone === clean.normalizedPhone && c.id !== id
   );
   if (dup) {
+    const label = dup.fullName || 'another customer';
     throw new Error(
-      `Duplicate mobile number: ${clean.contactNumber} is already registered to ${dup.fullName}.`
+      `Duplicate mobile number: ${clean.contactNumber} is already registered to ${label}.`
     );
   }
 
@@ -383,8 +378,6 @@ export async function localUpdateCustomer(
     fullName: clean.fullName,
     contactNumber: clean.contactNumber,
     normalizedPhone: clean.normalizedPhone,
-    address: clean.address,
-    ageCategory: clean.ageCategory,
     updatedAt: new Date().toISOString(),
   };
 
