@@ -4,7 +4,10 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')!;
+rootElement.setAttribute('data-mounted', 'true');
+
+createRoot(rootElement).render(
   <StrictMode>
     <ErrorBoundary>
       <App />

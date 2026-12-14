@@ -12,14 +12,57 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        var bootErrors = [];
+        function showBootDiagnostic(reason) {
+          var root = document.getElementById('root');
+          if (!root || root.getAttribute('data-mounted') === 'true') return;
+          var box = document.getElementById('mm-boot-status');
+          if (!box) return;
+          box.innerHTML = '';
+          var title = document.createElement('div');
+          title.style.cssText = 'font-weight:700;font-size:15px;color:#0f172a;margin-bottom:6px;';
+          title.textContent = 'MM Mart Portal did not finish loading';
+          var detail = document.createElement('div');
+          detail.style.cssText = 'font-size:13px;color:#b91c1c;margin-bottom:14px;word-break:break-word;';
+          detail.textContent = reason || 'A required script failed to load or execute.';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Reload Application';
+          btn.style.cssText = 'padding:9px 16px;border-radius:8px;border:none;background:#14532d;color:#fff;font-size:13px;font-weight:600;cursor:pointer;';
+          btn.onclick = function () { window.location.reload(); };
+          box.appendChild(title);
+          box.appendChild(detail);
+          box.appendChild(btn);
+        }
+        window.addEventListener('error', function (ev) {
+          if (document.getElementById('root')?.getAttribute('data-mounted') === 'true') return;
+          var msg = ev.message || (ev.target && ev.target.src ? 'Failed to load script: ' + ev.target.src : 'Script load error');
+          bootErrors.push(msg);
+          showBootDiagnostic(bootErrors[0]);
+        }, true);
+        window.addEventListener('unhandledrejection', function (ev) {
+          if (document.getElementById('root')?.getAttribute('data-mounted') === 'true') return;
+          var msg = (ev.reason && (ev.reason.message || String(ev.reason))) || 'Unhandled startup error';
+          bootErrors.push(msg);
+          showBootDiagnostic(bootErrors[0]);
+        });
+        window.setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.getAttribute('data-mounted') !== 'true') {
+            showBootDiagnostic(bootErrors[0] || 'Application scripts took too long to initialize. Please click Reload Application.');
+          }
+        }, 12000);
+      })();
+    </script>
   </head>
   <body class="bg-white text-slate-900 antialiased selection:bg-green-900 selection:text-white">
     <div id="root">
-      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:#475569;font-size:14px;">
+      <div id="mm-boot-status" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:system-ui,-apple-system,sans-serif;color:#475569;font-size:14px;">
         Loading MM Mart Customer Management System...
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
