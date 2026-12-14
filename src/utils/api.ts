@@ -46,8 +46,16 @@ async function requestJson<T>(
   return data as T;
 }
 
-export function fetchAuthStatus(): Promise<AuthStatusResponse> {
-  return requestJson<AuthStatusResponse>('/api/auth/status');
+export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 8000);
+  try {
+    return await requestJson<AuthStatusResponse>('/api/auth/status', {
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 
 export function setupAdminAccount(payload: {

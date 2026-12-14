@@ -239,7 +239,7 @@ export default function App() {
     }
   }
 
-  function handleExport(scope: ExportScope) {
+  async function handleExport(scope: ExportScope) {
     let targetCustomers: Customer[] = [];
     if (scope === 'all') {
       targetCustomers = allCustomers;
@@ -256,9 +256,13 @@ export default function App() {
       return;
     }
 
-    const filename = exportCustomersToExcel(targetCustomers, scope);
-    setExportModalOpen(false);
-    showToast(`Downloaded ${filename} (${targetCustomers.length} records).`);
+    try {
+      const filename = await exportCustomersToExcel(targetCustomers, scope);
+      setExportModalOpen(false);
+      showToast(`Downloaded ${filename} (${targetCustomers.length} records).`);
+    } catch {
+      showToast('Unable to generate Excel file. Please try again.');
+    }
   }
 
   if (authLoading) {

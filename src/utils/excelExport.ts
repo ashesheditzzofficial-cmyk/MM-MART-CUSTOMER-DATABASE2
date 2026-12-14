@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type { Customer } from '../types';
 
 export type ExportScope = 'all' | 'above_18' | 'below_18' | 'filtered';
@@ -31,7 +30,12 @@ function sanitizeSpreadsheetCell(value: string): string {
   return value;
 }
 
-export function exportCustomersToExcel(customers: Customer[], scope: ExportScope): string {
+export async function exportCustomersToExcel(
+  customers: Customer[],
+  scope: ExportScope
+): Promise<string> {
+  const XLSX = await import('xlsx');
+
   const rows = customers.map((customer, index) => ({
     'S.No': index + 1,
     'Customer ID': sanitizeSpreadsheetCell(customer.customerCode),
