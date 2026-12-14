@@ -7,6 +7,16 @@ import type {
   CustomerFormPayload,
   CustomerStats,
 } from '../types';
+import {
+  localCreateCustomer,
+  localDeleteCustomer,
+  localFetchAuthStatus,
+  localFetchCustomers,
+  localLoginAdmin,
+  localLogoutAdmin,
+  localSetupAdmin,
+  localUpdateCustomer,
+} from './localDb';
 
 export class ApiError extends Error {
   status: number;
@@ -15,6 +25,37 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
   }
+}
+
+let backendMode: 'unknown' | 'server' | 'static' = 'unknown';
+
+async function detectBackendMode(): Promise<'server' | 'static'> {
+  if (backendMode !== 'unknown') return backendMode;
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch('/api/health', { signal: controller.signal });
+    const ct = res.headers.get('content-type') ?? '';
+    if (res.ok && ct.includes('application/json')) {
+      const json = await res.json().catch(() => null);
+      if (json && json.ok === true) {
+        backendMode = 'server';
+        return 'server';
+      }
+    }
+  } catch {
+    // Fall through to static IndexedDB mode when backend API is absent (e.g. GitHub Pages)
+  } finally {
+    window.clearTimeout(timeout);
+  }
+
+  backendMode = 'static';
+  return 'static';
+}
+
+export function isStaticHostMode(): boolean {
+  return backendMode === 'static';
 }
 
 async function requestJson<T>(
@@ -47,6 +88,10 @@ async function requestJson<T>(
 }
 
 export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
+  const mode = await detectBackendMode();
+  if (mode === 'static') {
+    return localFetchAuthStatus();
+  }
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 8000);
   try {
@@ -58,39 +103,54 @@ export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
   }
 }
 
-export function setupAdminAccount(payload: {
+export async function setupAdminAccount(payload: {
   name: string;
   email: string;
   password: string;
 }): Promise<AuthSuccessResponse> {
+  const mode = await detectBackendMode();
+  if (mode === 'static') {
+    return localSetupAdmin(payload);
+  }
   return requestJson<AuthSuccessResponse>('/api/auth/setup', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export function loginAdmin(payload: {
+export async function loginAdmin(payload: {
   email: string;
   password: string;
 }): Promise<AuthSuccessResponse> {
+  const mode = await detectBackendMode();
+  if (mode === 'static') {
+    return localLoginAdmin(payload);
+  }
   return requestJson<AuthSuccessResponse>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export function fetchCurrentAdmin(token: string): Promise<{ admin: AdminProfile }> {
+export async function fetchCurrentAdmin(token: string): Promise<{ admin: AdminProfile }> {
   return requestJson<{ admin: AdminProfile }>('/api/auth/me', {}, token);
 }
 
-export function logoutAdmin(token: string): Promise<{ ok: boolean }> {
+export async function logoutAdmin(token: string): Promise<{ ok: boolean }> {
+  if ((await detectBackendMode()) === 'static') {
+    localLogoutAdmin();
+    return { ok: true };
+  }
   return requestJson<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }, token);
 }
 
-export function fetchCustomers(
+export async function fetchCustomers(
   token: string,
   params: { search?: string; ageCategory?: 'all' | AgeCategory } = {}
 ): Promise<{ customers: Customer[]; stats: CustomerStats }> {
+  if ((await detectBackendMode()) === 'static') {
+    return localFetchCustomers(token, params);
+  }
   const query = new URLSearchParams();
   if (params.search && params.search.trim().length > 0) {
     query.set('search', params.search.trim());
@@ -106,10 +166,13 @@ export function fetchCustomers(
   );
 }
 
-export function createCustomer(
+export async function createCustomer(
   token: string,
   payload: CustomerFormPayload
 ): Promise<{ customer: Customer; stats: CustomerStats }> {
+  if ((await detectBackendMode()) === 'static') {
+    return localCreateCustomer(token, payload);
+  }
   return requestJson<{ customer: Customer; stats: CustomerStats }>(
     '/api/customers',
     {
@@ -120,11 +183,14 @@ export function createCustomer(
   );
 }
 
-export function updateCustomer(
+export async function updateCustomer(
   token: string,
   id: number,
   payload: CustomerFormPayload
 ): Promise<{ customer: Customer; stats: CustomerStats }> {
+  if ((await detectBackendMode()) === 'static') {
+    return localUpdateCustomer(token, id, payload);
+  }
   return requestJson<{ customer: Customer; stats: CustomerStats }>(
     `/api/customers/${id}`,
     {
@@ -135,10 +201,13 @@ export function updateCustomer(
   );
 }
 
-export function deleteCustomer(
+export async function deleteCustomer(
   token: string,
   id: number
 ): Promise<{ deleted: boolean; id: number; stats: CustomerStats }> {
+  if ((await detectBackendMode()) === 'static') {
+    return localDeleteCustomer(token, id);
+  }
   return requestJson<{ deleted: boolean; id: number; stats: CustomerStats }>(
     `/api/customers/${id}`,
     {

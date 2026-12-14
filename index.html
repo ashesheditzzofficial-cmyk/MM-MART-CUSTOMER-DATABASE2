@@ -38,7 +38,11 @@
         }
         window.addEventListener('error', function (ev) {
           if (document.getElementById('root')?.getAttribute('data-mounted') === 'true') return;
-          var msg = ev.message || (ev.target && ev.target.src ? 'Failed to load script: ' + ev.target.src : 'Script load error');
+          var src = ev.target && ev.target.src ? ev.target.src : '';
+          var msg = ev.message || (src ? 'Failed to load script: ' + src : 'Script load error');
+          if (window.location.hostname.indexOf('github.io') !== -1 && src.indexOf('/src/main.tsx') !== -1) {
+            msg = 'GitHub Pages is serving the unbuilt root folder instead of /docs. In GitHub repo Settings -> Pages -> Deploy from a branch, select folder "/docs" (or use GitHub Actions).';
+          }
           bootErrors.push(msg);
           showBootDiagnostic(bootErrors[0]);
         }, true);
