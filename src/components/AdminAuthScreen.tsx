@@ -1,14 +1,19 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Lock, ShieldCheck, Store } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck, Store } from 'lucide-react';
 import type { AdminProfile, AuthStatusResponse } from '../types';
 import { loginAdmin, setupAdminAccount } from '../utils/api';
 
 interface AdminAuthScreenProps {
   authStatus: AuthStatusResponse;
   onAuthenticated: (token: string, admin: AdminProfile) => void;
+  onBackToHome?: () => void;
 }
 
-export function AdminAuthScreen({ authStatus, onAuthenticated }: AdminAuthScreenProps) {
+export function AdminAuthScreen({
+  authStatus,
+  onAuthenticated,
+  onBackToHome,
+}: AdminAuthScreenProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -73,18 +78,31 @@ export function AdminAuthScreen({ authStatus, onAuthenticated }: AdminAuthScreen
 
   return (
     <div className="min-h-screen bg-white flex flex-col justify-between px-4 py-8 sm:px-6 lg:px-8">
-      <header className="w-full max-w-5xl mx-auto flex items-center justify-between border-b border-slate-200 pb-4">
+      <header className="w-full max-w-5xl mx-auto flex items-center justify-between border-b border-slate-200 pb-4 gap-4">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-green-900 text-white flex items-center justify-center shrink-0">
+          <div className="h-9 w-9 rounded-lg bg-[#064E3B] text-white flex items-center justify-center shrink-0">
             <Store className="h-5 w-5" aria-hidden="true" />
           </div>
-          <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
-            MM Mart
+          <span className="text-lg font-bold tracking-tight text-[#033D30] whitespace-nowrap">
+            MM MART
           </span>
         </div>
-        <span className="text-xs font-medium text-slate-500">
-          Internal Administrator Portal
-        </span>
+
+        <div className="flex items-center gap-4">
+          <span className="hidden sm:inline text-xs font-medium text-slate-500">
+            Admin Panel Access
+          </span>
+          {onBackToHome && (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-[#064E3B] hover:text-[#064E3B] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Back to Homepage</span>
+            </button>
+          )}
+        </div>
       </header>
 
       <main className="w-full max-w-md mx-auto my-auto py-10">

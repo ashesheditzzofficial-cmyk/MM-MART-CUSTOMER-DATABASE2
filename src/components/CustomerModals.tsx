@@ -1,16 +1,19 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
+  CheckCircle2,
   Download,
   FileSpreadsheet,
+  MessageSquare,
   Pencil,
   Phone,
+  ShieldOff,
   Trash2,
   User,
   X,
 } from 'lucide-react';
-import type { Customer, CustomerFormPayload } from '../types';
+import type { ConsentStatus, Customer, CustomerFormPayload } from '../types';
 import { formatDateTime, type ExportScope } from '../utils/excelExport';
 import { CustomerForm } from './CustomerForm';
 
@@ -22,7 +25,7 @@ interface ModalBackdropProps {
   maxWidthClass?: string;
 }
 
-function ModalBackdrop({
+export function ModalBackdrop({
   title,
   subtitle,
   onClose,
@@ -47,9 +50,9 @@ function ModalBackdrop({
       aria-labelledby="modal-heading"
     >
       <div
-        className={`w-full ${maxWidthClass} rounded-xl border border-slate-200 bg-white shadow-xl my-auto`}
+        className={`w-full ${maxWidthClass} rounded-xl border border-slate-200 bg-white shadow-xl my-auto max-h-[92vh] flex flex-col`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 shrink-0">
           <div>
             <h2 id="modal-heading" className="text-lg font-bold text-slate-900">
               {title}
@@ -65,7 +68,7 @@ function ModalBackdrop({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="p-6 overflow-y-auto">{children}</div>
       </div>
     </div>
   );
@@ -78,6 +81,7 @@ interface CustomerFormModalProps {
   existingPhones: Array<{ id: number; normalizedPhone: string; fullName: string }>;
   onClose: () => void;
   onSubmit: (payload: CustomerFormPayload) => Promise<void>;
+  onBatchSubmit: (payloads: CustomerFormPayload[]) => Promise<void>;
 }
 
 export function CustomerFormModal({
@@ -87,24 +91,27 @@ export function CustomerFormModal({
   existingPhones,
   onClose,
   onSubmit,
+  onBatchSubmit,
 }: CustomerFormModalProps) {
   if (!isOpen) return null;
 
   return (
     <ModalBackdrop
-      title={mode === 'create' ? 'Register New Customer' : 'Edit Customer Information'}
+      title={mode === 'create' ? 'Register Customer(s)' : 'Edit Customer Information'}
       subtitle={
         mode === 'create'
-          ? 'Add a new customer to the MM Mart database.'
+          ? 'Add one or multiple customers at once to the MM Mart database.'
           : `Updating record ${customer?.customerCode ?? ''}`
       }
       onClose={onClose}
+      maxWidthClass={mode === 'create' ? 'max-w-3xl' : 'max-w-xl'}
     >
       <CustomerForm
         mode={mode}
         initialCustomer={customer}
         existingPhones={existingPhones}
         onSubmit={onSubmit}
+        onBatchSubmit={onBatchSubmit}
         onCancel={onClose}
       />
     </ModalBackdrop>
@@ -116,6 +123,10 @@ interface CustomerDetailModalProps {
   onClose: () => void;
   onEdit: (customer: Customer) => void;
   onDelete: (customer: Customer) => void;
+  onUpdatePreferences?: (
+    customer: Customer,
+    patch: { whatsappConsent?: ConsentStatus; reason?: string }
+  ) => Promise<void>;
 }
 
 export function CustomerDetailModal({
@@ -123,8 +134,24 @@ export function CustomerDetailModal({
   onClose,
   onEdit,
   onDelete,
+  onUpdatePreferences,
 }: CustomerDetailModalProps) {
+  const [updatingPref, setUpdatingPref] = useState(false);
+
   if (!customer) return null;
+
+  async function handlePrefChange(patch: {
+    whatsappConsent?: ConsentStatus;
+    reason?: string;
+  }) {
+    if (!onUpdatePreferences || !customer) return;
+    setUpdatingPref(true);
+    try {
+      await onUpdatePreferences(customer, patch);
+    } finally {
+      setUpdatingPref(false);
+    }
+  }
 
   return (
     <ModalBackdrop
@@ -167,6 +194,34 @@ export function CustomerDetailModal({
           </div>
 
           <div className="flex items-start gap-3">
+            <MessageSquare className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+              <div>
+                <dt className="text-xs font-medium text-slate-500">WhatsApp Marketing Consent</dt>
+                <dd
+                  className={`mt-0.5 text-xs font-semibold ${
+                    customer.whatsappConsent === 'yes' ? 'text-green-900' : 'text-red-700'
+                  }`}
+                >
+                  {customer.whatsappConsent === 'yes' ? 'Yes (Subscribed)' : 'No (Opted Out)'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Marketing Consent Date</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 tabular-nums">
+                  {formatDateTime(customer.marketingConsentDate)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Marketing Opt-Out Date</dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 tabular-nums">
+                  {formatDateTime(customer.marketingOptOutDate)}
+                </dd>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
             <Calendar className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
               <div>
@@ -184,6 +239,42 @@ export function CustomerDetailModal({
             </div>
           </div>
         </dl>
+
+        {onUpdatePreferences && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+            <div className="text-xs font-semibold text-slate-800">
+              WhatsApp Marketing Consent
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {customer.whatsappConsent === 'yes' ? (
+                <button
+                  type="button"
+                  disabled={updatingPref}
+                  onClick={() =>
+                    handlePrefChange({
+                      whatsappConsent: 'no',
+                      reason: 'Marked opt-out by administrator',
+                    })
+                  }
+                  className="h-9 px-3 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-amber-800 hover:bg-amber-50 inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Mark Opt-Out (No)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={updatingPref}
+                  onClick={() => handlePrefChange({ whatsappConsent: 'yes' })}
+                  className="h-9 px-3 rounded-lg border border-green-900 bg-white text-xs font-semibold text-green-900 hover:bg-green-50 inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Record Marketing Consent (Yes)</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 border-t border-slate-100">
           <button
@@ -315,9 +406,9 @@ export function ExportExcelModal({
     },
     {
       scope: 'filtered',
-      title: hasActiveFilter ? 'Current Search Results' : 'Current Table View',
+      title: hasActiveFilter ? 'Current Search & Filtered Results' : 'Current Table View',
       description: hasActiveFilter
-        ? 'Exports only the records matching your active search query'
+        ? 'Exports only the records matching your active search or consent filter'
         : 'Exports the currently displayed table rows',
       count: filteredCount,
       disabled: filteredCount === 0,
@@ -362,7 +453,7 @@ export function ExportExcelModal({
         ))}
 
         <p className="pt-2 text-xs text-slate-500">
-          Includes Customer ID, Customer Name, Contact Number, and Registration Date.
+          Includes Customer ID, Customer Name, Contact Number, WhatsApp Consent, Consent/Opt-Out Dates, and Registration Date.
         </p>
       </div>
     </ModalBackdrop>
