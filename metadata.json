@@ -1,0 +1,6 @@
+{
+  "name": "MM Mart Customer Management System",
+  "description": "Internal administrator portal for registering, managing, and exporting MM Mart customer records.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
